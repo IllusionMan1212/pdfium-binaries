@@ -1,0 +1,110 @@
+# Static PDFium for Moonladder: Windows x64 and universal macOS, without the FreeType and
+# HarfBuzz that Moonladder's engine already links.
+#
+# Run it from the Actions tab. In Moonladder the libraries go to:
+#
+#   pdfium-win-x64-static    lib/pdfium.lib    -> vendor/pdfium/lib/windows/
+#   pdfium-mac-univ-static   lib/libpdfium.a   -> vendor/pdfium/lib/macos/
+name: Moonladder static libraries
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: PDFium branch
+        required: false
+        default: chromium/8179
+
+permissions: {}
+
+jobs:
+  build:
+    name: ${{ matrix.target_os }} ${{ matrix.target_cpu }}
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target_os: win
+            target_cpu: x64
+            runner: windows-2022
+          - target_os: mac
+            target_cpu: x64
+            runner: macos-15
+          - target_os: mac
+            target_cpu: arm64
+            runner: macos-15
+    env:
+      PDFium_BRANCH: ${{ inputs.branch }}
+      PDFium_TARGET_OS: ${{ matrix.target_os }}
+      PDFium_TARGET_CPU: ${{ matrix.target_cpu }}
+      PDFium_BUILD_TYPE: static
+      PDFium_ENABLE_V8: false
+      PDFium_IS_DEBUG: false
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Set environment variables
+        run: steps/00-environment.sh
+      - name: Install (1/2)
+        run: steps/01-install.sh
+      - name: Checkout PDFium
+        run: steps/02-checkout.sh
+        timeout-minutes: 15
+      - name: Apply patches
+        run: steps/03-patch.sh
+      - name: Install (2/2)
+        run: steps/04-install-extras.sh
+      - name: Configure
+        run: steps/05-configure.sh
+      - name: Build
+        run: steps/06-build.sh
+      - name: Remove FreeType and HarfBuzz
+        run: steps/moonladder-archive.sh
+      - name: Stage
+        run: steps/07-stage.sh
+      - name: Collect licenses
+        run: steps/08-licenses.sh
+      # 09-test.sh links a program against the library alone, which can't work without
+      # FreeType. Linking Moonladder is the test.
+      - uses: actions/upload-artifact@v6
+        with:
+          name: pdfium-${{ matrix.target_os }}-${{ matrix.target_cpu }}-static
+          path: staging/
+          if-no-files-found: error
+
+  mac-univ:
+    name: mac universal
+    needs: build
+    # Also when only the Windows build failed; the downloads fail if a Mac one is missing.
+    if: ${{ !cancelled() }}
+    runs-on: macos-15
+    permissions:
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: pdfium-mac-arm64-static
+          path: arm64
+      - uses: actions/download-artifact@v7
+        with:
+          name: pdfium-mac-x64-static
+          path: x64
+      - name: Create universal library
+        run: |
+          cp -R arm64 univ
+          sed -i '' '/target_cpu/d' univ/args.gn
+          rm univ/lib/libpdfium.a
+          lipo -create arm64/lib/libpdfium.a x64/lib/libpdfium.a -output univ/lib/libpdfium.a
+          lipo -info univ/lib/libpdfium.a
+      - uses: actions/upload-artifact@v6
+        with:
+          name: pdfium-mac-univ-static
+          path: univ
+          if-no-files-found: error
