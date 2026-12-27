@@ -44,6 +44,9 @@ mkdir -p "$BUILD"
     # std::__Cr::ios_base as soon as pdfium's FDF code is pulled in.
     echo "use_custom_libcxx = false"
 
+    # Debug info goes into the archive itself: on macOS, 140 MB of it to 13 MB of code.
+    [ "$IS_DEBUG" == "true" ] || echo "symbol_level = 0"
+
     if [ "$OS-$TARGET_CPU" == "linux-arm64" ]; then
       echo "use_lld = false"
     fi
