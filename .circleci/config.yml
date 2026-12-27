@@ -3,7 +3,7 @@
 #
 # Nothing is built on a push. To build all of them, trigger a pipeline with the parameter
 # `build` set to true; `pdfium-branch` picks the PDFium branch, the same for every platform.
-# Each job's artifact is a pdfium-<os>-<cpu>-static.tgz.
+# `library` builds only one of them. Each job's artifact is a pdfium-<os>-<cpu>-static.tgz.
 version: 2.1
 
 parameters:
@@ -13,6 +13,10 @@ parameters:
   pdfium-branch:
     type: string
     default: chromium/8179
+  library:
+    type: enum
+    enum: [all, linux-x64, android-arm64, win-x64, mac-arm64]
+    default: all
 
 executors:
   linux:
@@ -45,6 +49,10 @@ jobs:
       DEPOT_TOOLS_WIN_TOOLCHAIN: "0"
       PDFIUM_BRANCH: << pipeline.parameters.pdfium-branch >>
     steps:
+      # The Windows image's Git writes CRLF, which depot_tools can't read its checksums with.
+      - run:
+          name: Keep line endings as they are
+          command: git config --global core.autocrlf false
       - checkout
       - when:
           condition:
@@ -58,7 +66,13 @@ jobs:
       - run:
           name: Build PDFium
           no_output_timeout: 30m
-          command: ./build.sh -b "$PDFIUM_BRANCH" -s -u << parameters.os >> << parameters.cpu >>
+          command: |
+            if [ "<< parameters.os >>" = win ]; then
+              # What Git Bash sets: depot_tools doesn't support the plain MSYS shell this is,
+              # and Windows has a find and a sort of its own, which came first.
+              export MSYSTEM=MINGW64 PATH="/ucrt64/bin:/mingw64/bin:/usr/bin:$PATH"
+            fi
+            ./build.sh -b "$PDFIUM_BRANCH" -s -u << parameters.os >> << parameters.cpu >>
       - run:
           name: Collect the package
           command: |
@@ -75,21 +89,25 @@ workflows:
     jobs:
       - build:
           name: linux-x64
+          filters: pipeline.parameters.library == "all" or pipeline.parameters.library == "linux-x64"
           executor: linux
           os: linux
           cpu: x64
       - build:
           name: android-arm64
+          filters: pipeline.parameters.library == "all" or pipeline.parameters.library == "android-arm64"
           executor: linux
           os: android
           cpu: arm64
       - build:
           name: win-x64
+          filters: pipeline.parameters.library == "all" or pipeline.parameters.library == "win-x64"
           executor: windows
           os: win
           cpu: x64
       - build:
           name: mac-arm64
+          filters: pipeline.parameters.library == "all" or pipeline.parameters.library == "mac-arm64"
           executor: macos
           os: mac
           cpu: arm64
