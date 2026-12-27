@@ -1,0 +1,95 @@
+# Builds the static PDFium libraries Moonladder links: without V8, and with FreeType and
+# HarfBuzz left out (build.sh -s -u), because Moonladder brings its own copies of both.
+#
+# Nothing is built on a push. To build all of them, trigger a pipeline with the parameter
+# `build` set to true; `pdfium-branch` picks the PDFium branch, the same for every platform.
+# Each job's artifact is a pdfium-<os>-<cpu>-static.tgz.
+version: 2.1
+
+parameters:
+  build:
+    type: boolean
+    default: false
+  pdfium-branch:
+    type: string
+    default: chromium/8179
+
+executors:
+  linux:
+    machine:
+      image: ubuntu-2404:current
+    resource_class: large
+  windows:
+    machine:
+      image: windows-server-2022-gui:current
+    resource_class: windows.medium
+    shell: bash.exe -eo pipefail
+  macos:
+    macos:
+      xcode: 26.4.1
+    resource_class: m4pro.medium
+
+jobs:
+  build:
+    parameters:
+      executor:
+        type: executor
+      os:
+        type: string
+      cpu:
+        type: string
+    executor: << parameters.executor >>
+    environment:
+      # build.sh only sources this from .env, which does not export it, and depot_tools on
+      # Windows asks for Google's internal toolchain without it.
+      DEPOT_TOOLS_WIN_TOOLCHAIN: "0"
+      PDFIUM_BRANCH: << pipeline.parameters.pdfium-branch >>
+    steps:
+      - checkout
+      - when:
+          condition:
+            equal: [linux, << parameters.os >>]
+          steps:
+            - run:
+                name: Install FreeType and HarfBuzz for the example
+                command: |
+                  sudo apt-get update
+                  sudo apt-get install -y libfreetype-dev libharfbuzz-dev
+      - run:
+          name: Build PDFium
+          no_output_timeout: 30m
+          command: ./build.sh -b "$PDFIUM_BRANCH" -s -u << parameters.os >> << parameters.cpu >>
+      - run:
+          name: Collect the package
+          command: |
+            git -C pdfium log -1 --format='PDFium %H, %cd'
+            mkdir -p artifacts
+            cp pdfium-*.tgz artifacts/
+      - store_artifacts:
+          path: artifacts
+          destination: /
+
+workflows:
+  moonladder-libraries:
+    when: << pipeline.parameters.build >>
+    jobs:
+      - build:
+          name: linux-x64
+          executor: linux
+          os: linux
+          cpu: x64
+      - build:
+          name: android-arm64
+          executor: linux
+          os: android
+          cpu: arm64
+      - build:
+          name: win-x64
+          executor: windows
+          os: win
+          cpu: x64
+      - build:
+          name: mac-arm64
+          executor: macos
+          os: mac
+          cpu: arm64
