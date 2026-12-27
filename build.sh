@@ -25,11 +25,13 @@ Options:
   -g 0-10   = Go immediately to step n (default=0)
   -d        = debug build
   -s        = static build (experimental)
-  -j        = enable v8"
+  -j        = enable v8
+  -u        = leave FreeType and HarfBuzz out of PDFium (any target); whatever
+              links PDFium must provide them, including harfbuzz-subset"
   exit
 fi
 
-while getopts "b:djmsg:" OPTION
+while getopts "b:djmsug:" OPTION
 do
   case $OPTION in
     b)
@@ -46,6 +48,10 @@ do
 
     s)
       export PDFium_BUILD_TYPE="static"
+      ;;
+
+    u)
+      export PDFium_EXTERNAL_FREETYPE_HARFBUZZ=true
       ;;
 
     g)

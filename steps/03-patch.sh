@@ -7,6 +7,7 @@ TARGET_CPU="${PDFium_TARGET_CPU:?}"
 TARGET_ENVIRONMENT="${PDFium_TARGET_ENVIRONMENT:-}"
 ENABLE_V8=${PDFium_ENABLE_V8:-false}
 BUILD_TYPE=${PDFium_BUILD_TYPE:-shared}
+EXTERNAL_FREETYPE_HARFBUZZ=${PDFium_EXTERNAL_FREETYPE_HARFBUZZ:-false}
 
 apply_patch() {
   local FILE="$1"
@@ -15,6 +16,9 @@ apply_patch() {
 }
 
 pushd "${SOURCE}"
+# GNU ld can't read CREL relocations; strip the flag so the static lib links anywhere.
+# (-i.bak, with the suffix attached, is the one spelling GNU and macOS sed both take.)
+sed -i.bak 's/"-Wa,--crel,--allow-experimental-crel"//' build/config/compiler/BUILD.gn
 
 case "$BUILD_TYPE" in
   shared)
@@ -22,11 +26,20 @@ case "$BUILD_TYPE" in
     ;;
   static)
     apply_patch "$PATCHES/static_library.patch"
+    # std::to_array over 65536 elements exceeds clang's constexpr step limit
+    # with the system libstdc++; use a plain C array instead.
+    sed -i.bak \
+      -e 's/constexpr auto kTextLayoutCodeProperties = std::to_array<uint16_t>({/constexpr uint16_t kTextLayoutCodeProperties[] = {/' \
+      -e '/fx_ucddata\.inc/{n;s/^});$/};/;}' \
+      -e 's/kTextLayoutCodeProperties\.size()/std::size(kTextLayoutCodeProperties)/g' \
+      core/fxcrt/fx_unicode.cpp
     ;;
 esac
 
 apply_patch "$PATCHES/public_headers.patch"
 apply_patch "$PATCHES/clang_rt.patch" build
+
+[ "$EXTERNAL_FREETYPE_HARFBUZZ" == "true" ] && apply_patch "$PATCHES/external_freetype_harfbuzz.patch"
 
 [ "$ENABLE_V8" == "true" ] && apply_patch "$PATCHES/v8/pdfium.patch"
 

@@ -8,6 +8,7 @@ TARGET_ENVIRONMENT=${PDFium_TARGET_ENVIRONMENT:-}
 ENABLE_V8=${PDFium_ENABLE_V8:-false}
 IS_DEBUG=${PDFium_IS_DEBUG:-false}
 BUILD_TYPE=${PDFium_BUILD_TYPE:-shared}
+EXTERNAL_FREETYPE_HARFBUZZ=${PDFium_EXTERNAL_FREETYPE_HARFBUZZ:-false}
 
 mkdir -p "$BUILD"
 
@@ -27,6 +28,11 @@ mkdir -p "$BUILD"
     echo "v8_enable_i18n_support = false"
   fi
 
+  # Needs patches/external_freetype_harfbuzz.patch (applied by 03-patch.sh)
+  if [ "$EXTERNAL_FREETYPE_HARFBUZZ" == "true" ]; then
+    echo "pdf_external_freetype_harfbuzz = true"
+  fi
+
   if [ "$BUILD_TYPE" == "static" ]; then
     echo "pdf_is_complete_lib = true"
 
@@ -40,6 +46,13 @@ mkdir -p "$BUILD"
 
     if [ "$OS-$TARGET_CPU" == "linux-arm64" ]; then
       echo "use_lld = false"
+    fi
+
+    # libyuv's SME kernels call __arm_get_current_vg from the compiler runtime.
+    # The consumer links with its own toolchain, which may not have it (NDK r28
+    # doesn't), so leave those kernels out of the archive.
+    if [ "$TARGET_CPU" == "arm64" ] && [ "$TARGET_ENVIRONMENT" != "musl" ]; then
+      echo "libyuv_use_sme = false"
     fi
   fi
 

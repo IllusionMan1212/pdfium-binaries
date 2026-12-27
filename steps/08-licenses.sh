@@ -4,6 +4,7 @@ SOURCE_DIR=${PDFium_SOURCE_DIR:-pdfium}
 BUILD_DIR=${PDFium_BUILD_DIR:-pdfium/out}
 TARGET_ENVIRONMENT=${PDFium_TARGET_ENVIRONMENT:-}
 ENABLE_V8=${PDFium_ENABLE_V8:-false}
+EXTERNAL_FREETYPE_HARFBUZZ=${PDFium_EXTERNAL_FREETYPE_HARFBUZZ:-false}
 OUTPUT_DIR="$PWD/staging/licenses"
 
 # Extract third-party library names and store in a variable
@@ -41,10 +42,16 @@ while read -r LIBRARY; do
       cp "$SOURCE_DIR/third_party/fp16/LICENSE" "$OUTPUT_DIR/fp16.txt"
       ;;
     freetype|fx_freetype)
-      cp "$SOURCE_DIR/third_party/freetype/FTL.TXT" "$OUTPUT_DIR/freetype.txt"
+      # With -u only FreeType's headers are used; none of its code ships
+      if [ "$EXTERNAL_FREETYPE_HARFBUZZ" != "true" ]; then
+        cp "$SOURCE_DIR/third_party/freetype/FTL.TXT" "$OUTPUT_DIR/freetype.txt"
+      fi
       ;;
     harfbuzz)
-      cp "$SOURCE_DIR/third_party/harfbuzz/src/COPYING" "$OUTPUT_DIR/harfbuzz.txt"
+      # With -u only HarfBuzz's headers are used; none of its code ships
+      if [ "$EXTERNAL_FREETYPE_HARFBUZZ" != "true" ]; then
+        cp "$SOURCE_DIR/third_party/harfbuzz/src/COPYING" "$OUTPUT_DIR/harfbuzz.txt"
+      fi
       ;;
     highway)
       cp "$SOURCE_DIR/third_party/highway/LICENSE" "$OUTPUT_DIR/highway.txt"

@@ -162,6 +162,13 @@ case "$OS" in
     ;;
 esac
 
+# With -u the example has to bring FreeType and HarfBuzz itself, and only
+# Linux's PDFiumConfig.cmake finds them (see 07-stage.sh).
+if [ "${PDFium_EXTERNAL_FREETYPE_HARFBUZZ:-false}" == "true" ] && [ "$OS" != "linux" ]; then
+  echo "Skipping the example: built without FreeType and HarfBuzz"
+  SKIP_TESTS=true
+fi
+
 CMAKE_ARGS+=("$SOURCE_DIR")
 
 if [ $SKIP_TESTS == "false" ]; then

@@ -137,7 +137,11 @@ case "$TARGET_OS" in
     ;;
 
   mac|ios)
-    sudo xcode-select -s "/Applications/Xcode_26.0.app"
+    # GitHub's runners carry several Xcodes and need one picked. CircleCI's image
+    # has only the one its config names, selected already.
+    if [ -d "/Applications/Xcode_26.0.app" ]; then
+      sudo xcode-select -s "/Applications/Xcode_26.0.app"
+    fi
     ;;
 
   emscripten)

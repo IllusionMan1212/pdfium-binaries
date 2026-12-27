@@ -6,6 +6,8 @@ TARGET_ENVIRONMENT=${PDFium_TARGET_ENVIRONMENT:-}
 VERSION=${PDFium_VERSION:-}
 PATCHES="$PWD/patches"
 BUILD_TYPE=${PDFium_BUILD_TYPE:-shared}
+TARGET_CPU=${PDFium_TARGET_CPU:?}
+EXTERNAL_FREETYPE_HARFBUZZ=${PDFium_EXTERNAL_FREETYPE_HARFBUZZ:-false}
 
 SOURCE=${PDFium_SOURCE_DIR:-pdfium}
 BUILD=${PDFium_BUILD_DIR:-pdfium/out}
@@ -27,6 +29,18 @@ case "$BUILD_TYPE" in
     ;;
 esac
 sed "s/#VERSION#/${VERSION:-0.0.0.0}/" <"$PATCHES/$CMAKE_CONFIG_FILE" >"$STAGING/PDFiumConfig.cmake"
+
+# With -u the FT_* and hb_* symbols are left for the consumer to resolve. On
+# Linux, point CMake consumers at the system's copies; elsewhere they must link
+# their own.
+if [ "$EXTERNAL_FREETYPE_HARFBUZZ-$OS" == "true-linux" ]; then
+  cat >>"$STAGING/PDFiumConfig.cmake" <<'END'
+
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(PDFium_SYSTEM_LIBS REQUIRED IMPORTED_TARGET freetype2 harfbuzz harfbuzz-subset)
+set_property(TARGET pdfium APPEND PROPERTY INTERFACE_LINK_LIBRARIES PkgConfig::PDFium_SYSTEM_LIBS)
+END
+fi
 
 cp LICENSE "$STAGING"
 cat >>"$STAGING/LICENSE" <<END
@@ -73,6 +87,20 @@ case "$OS-$BUILD_TYPE" in
     mv "$BUILD/obj/pdfium.lib" "$STAGING_LIB"
     ;;
 esac
+
+# A static build is compiled against the libc++ headers of PDFium's own NDK,
+# which can call into functions an older NDK's libc++ lacks (for example
+# std::__ndk1::__hash_memory), so ship the matching C++ runtime alongside.
+if [ "$OS-$BUILD_TYPE" == "android-static" ]; then
+  case "$TARGET_CPU" in
+    arm64) ANDROID_TRIPLE="aarch64-linux-android" ;;
+    arm) ANDROID_TRIPLE="arm-linux-androideabi" ;;
+    x64) ANDROID_TRIPLE="x86_64-linux-android" ;;
+    x86) ANDROID_TRIPLE="i686-linux-android" ;;
+  esac
+  NDK_LIB="$SOURCE/third_party/android_toolchain/ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/$ANDROID_TRIPLE"
+  install -m 644 "$NDK_LIB/libc++_static.a" "$NDK_LIB/libc++abi.a" "$STAGING_LIB"
+fi
 
 # The App Store rejects standalone dylibs in iOS apps, they must be embedded as frameworks
 if [ "$OS-$BUILD_TYPE" == "ios-shared" ]; then

@@ -1,0 +1,72 @@
+diff --git a/core/fxge/BUILD.gn b/core/fxge/BUILD.gn
+index 5f620b876..e5fcf9bc5 100644
+--- a/core/fxge/BUILD.gn
++++ b/core/fxge/BUILD.gn
+@@ -183,7 +183,8 @@ source_set("fxge") {
+     public_deps += [ "../../:freetype_common" ]
+   }
+ 
+-  if (pdf_enable_freetype && (is_component_build || use_system_freetype)) {
++  if (pdf_enable_freetype && (is_component_build || use_system_freetype ||
++                              pdf_external_freetype_harfbuzz)) {
+     # ft_adobe_glyph_list is not exported from the Freetype shared library so we
+     # need it defined in component builds and builds using system freetype.
+     defines += [ "DEFINE_PS_TABLES_DATA" ]
+diff --git a/pdfium.gni b/pdfium.gni
+index 41b3672b1..80998cf04 100644
+--- a/pdfium.gni
++++ b/pdfium.gni
+@@ -21,6 +21,12 @@ declare_args() {
+   #    //build/config/freetype.
+   pdf_bundle_freetype = pdf_bundle_freetype_override && pdf_enable_freetype
+ 
++  # Compile PDFium against the bundled FreeType and HarfBuzz headers, but leave
++  # both libraries out of the build: their FT_* and hb_* symbols stay
++  # undefined for whatever links PDFium to provide. Unlike the system library
++  # switches, this works for every target OS and CPU.
++  pdf_external_freetype_harfbuzz = false
++
+   # Build PDFium with experimental Brotli compression support.
+   pdf_enable_brotli = pdf_enable_brotli_override
+ 
+diff --git a/third_party/BUILD.gn b/third_party/BUILD.gn
+index 1a1b380fe..29e557144 100644
+--- a/third_party/BUILD.gn
++++ b/third_party/BUILD.gn
+@@ -198,6 +198,9 @@ if (pdf_enable_freetype && pdf_bundle_freetype) {
+         "//third_party/freetype/src/src/base/fttype1.c",
+       ]
+     }
++    if (pdf_external_freetype_harfbuzz) {
++      sources -= filter_exclude(sources, [ "*.h" ])
++    }
+   }
+ }
+ 
+diff --git a/third_party/harfbuzz/BUILD.gn b/third_party/harfbuzz/BUILD.gn
+index 2711b7e5d..ac865037e 100644
+--- a/third_party/harfbuzz/BUILD.gn
++++ b/third_party/harfbuzz/BUILD.gn
+@@ -6,8 +6,21 @@ import("//build/config/buildflags_paint_preview.gni")
+ import("//build/config/chrome_build.gni")
+ import("//build/config/ui.gni")
+ import("//third_party/harfbuzz/harfbuzz.gni")
++import("../../pdfium.gni")
+ 
+-if (use_system_harfbuzz) {
++if (pdf_external_freetype_harfbuzz) {
++  config("harfbuzz_config") {
++    include_dirs = [
++      "src/src",
++      ".",
++    ]
++  }
++
++  # Headers only: whatever links PDFium provides hb_* and hb_subset_*.
++  group("harfbuzz") {
++    public_configs = [ ":harfbuzz_config" ]
++  }
++} else if (use_system_harfbuzz) {
+   import("//build/config/linux/pkg_config.gni")
+ 
+   pkg_config("harfbuzz_from_pkgconfig") {
