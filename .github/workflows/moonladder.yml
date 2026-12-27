@@ -32,10 +32,10 @@ jobs:
             runner: windows-2022
           - target_os: mac
             target_cpu: x64
-            runner: macos-26
+            runner: macos-latest
           - target_os: mac
             target_cpu: arm64
-            runner: macos-26
+            runner: macos-latest
     env:
       PDFium_BRANCH: ${{ inputs.branch }}
       PDFium_TARGET_OS: ${{ matrix.target_os }}
@@ -84,7 +84,7 @@ jobs:
     needs: build
     # Also when only the Windows build failed; the downloads fail if a Mac one is missing.
     if: ${{ !cancelled() }}
-    runs-on: macos-26
+    runs-on: macos-latest
     permissions:
       actions: read
     steps:
