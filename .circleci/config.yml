@@ -48,6 +48,8 @@ jobs:
       # Windows asks for Google's internal toolchain without it.
       DEPOT_TOOLS_WIN_TOOLCHAIN: "0"
       PDFIUM_BRANCH: << pipeline.parameters.pdfium-branch >>
+      # Steps run in a terminal, where git log would wait for a key.
+      GIT_PAGER: cat
     steps:
       # The Windows image's Git writes CRLF, which depot_tools can't read its checksums with.
       - run:
